@@ -163,12 +163,31 @@ pesq_all = pesq
 pesq = {t: x[~x.sv.isin(SV_FORA)] for t, x in pesq.items()}   # supervisor desmarcado não entra em nenhuma nota
 
 novo = lambda pat: max(f(pat), key=os.path.getmtime)   # versão mais recente enviada
-cpi = pd.read_excel(novo(r"FATOS_CPI"))
-cpi["mes"] = pd.to_datetime(cpi.Data).dt.strftime("%Y-%m")
-tom = pd.read_excel(novo(r"(^|[-_ ])TOM\.xlsx$"))
+
+def _data(s):
+    """data como data do Excel, texto dd/mm/aaaa ou número de série (46331)"""
+    n = pd.to_numeric(s, errors="coerce") if s.dtype == object or pd.api.types.is_numeric_dtype(s) else pd.Series(float("nan"), index=s.index)
+    d = pd.to_datetime(s.where(n.isna()), errors="coerce", dayfirst=True)
+    return d.fillna(pd.to_datetime("1899-12-30") + pd.to_timedelta(n, unit="D"))
+
+def juntar_por_mes(pat, col):
+    """CPI/TOM podem vir num arquivo com todos os meses (FATOS_CPI.xlsx, TOM.xlsx) e/ou um arquivo por mês
+    (FATOS_CPI_NOV26.xlsx, TOM_NOV26.xlsx): junta tudo e, em cada mês, vale o arquivo enviado por último"""
+    L = []
+    for p in f(pat):
+        x = pd.read_excel(p)
+        if col not in x.columns: continue
+        x["_dt"] = _data(x[col]); x["_mes"] = x._dt.dt.strftime("%Y-%m"); x["_mt"] = os.path.getmtime(p); L.append(x)
+    if not L: raise SystemExit(f"Nenhuma planilha válida para {pat} (coluna {col})")
+    t = pd.concat(L, ignore_index=True)
+    return t[t._mt == t.groupby("_mes")._mt.transform("max")].drop(columns="_mt").reset_index(drop=True)
+
+cpi = juntar_por_mes(r"FATOS_CPI", "Data")
+cpi["mes"] = cpi._mes
+tom = juntar_por_mes(r"(^|[-_ ])TOM([-_ ][A-Za-z]{3}\d{2})?\.xlsx$", "DATA")
 _cp = f(r"COMPROMISSO")
 compromisso = ({str(r.GC).strip(): (None if pd.isna(r.Compromisso) else float(r.Compromisso)) for r in pd.read_excel(max(_cp, key=os.path.getmtime)).itertuples()} if _cp else {})
-tom["dt"] = pd.to_datetime(tom.DATA)
+tom["dt"] = tom._dt
 
 # base de atendimento de repositor por mês (cada linha = loja atendida por uma rota RP)
 def ler_base_rep(path):
