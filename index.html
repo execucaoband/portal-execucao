@@ -328,8 +328,8 @@ const caminhoFinal = (gc, ref, v) => `FINAL/${slug(gc)}/${ref}_v${v}.pptx`;
 const MES3 = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
 const MESN = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const TIPOS_CARGA = [
-  { k: "RED", n: "RED", ic: "🔴", mensal: true, ex: "FATOS_RED_SET26.xlsx", d: "Pesquisa RED do mês (um arquivo por mês)." },
-  { k: "ICE", n: "ICE Latam", ic: "⚪", mensal: true, ex: "FATOS_ICE_SET26.xlsx", d: "Pesquisa ICE Latam do mês (um arquivo por mês)." },
+  { k: "RED", n: "RED", ic: "🔴", mensal: true, ex: "FATOS_RED_SET26.xlsx", d: "Pesquisa RED do mês (um arquivo por mês). Pode subir com o nome que vier: o portal lê o tipo e o mês de dentro da planilha." },
+  { k: "ICE", n: "ICE Latam", ic: "⚪", mensal: true, ex: "FATOS_ICE_SET26.xlsx", d: "Pesquisa ICE Latam do mês (um arquivo por mês). Pode subir com o nome que vier: o portal lê o tipo e o mês de dentro da planilha." },
   { k: "RP", n: "Repositor", ic: "🧑‍🔧", mensal: true, ex: "Setembro26.xlsx", d: "Base de atendimento do repositor do mês (aba “Base Atendimento Repositor”).", aba: "Base Atendimento Repositor" },
   { k: "CPI", n: "CPI", ic: "🧊", ex: "FATOS_CPI.xlsx", d: "Arquivo único com todos os meses: o novo substitui o anterior." },
   { k: "TOM", n: "TOM", ic: "🎓", ex: "TOM.xlsx", d: "Arquivo único com todos os meses: o novo substitui o anterior." },
@@ -1133,8 +1133,12 @@ async function abaProcessamento(){
   const lista=[...TIPOS_CARGA,{k:"SOVI_BRUTO",n:"SOVI bruto (aguardando o resumo na nuvem)"}].map(t=>{const n=L.filter(c=>c.tipo===t.k).sort((a,b)=>a.nome.localeCompare(b.nome));if(!n.length)return"";
     return `<tr class="grp"><td colspan="4"><b>${t.n}</b></td></tr>`+n.map(c=>`<tr><td class="l">${esc(c.nome)}</td><td>${(c.tamanho/1048576).toFixed(c.tamanho>1048576?1:2).replace(".",",")} MB</td><td>${c.atualizado?new Date(c.atualizado).toLocaleString("pt-BR"):"–"}</td><td><button class="btn sm" onclick="apagarCarga('${c.tipo}','${esc(c.nome).replace(/'/g,"\\'")}')">Excluir</button></td></tr>`).join("")}).join("");
   const ultMes=t=>L.filter(c=>c.tipo===t).map(c=>classificarCarga(c.nome,0).mes).filter(Boolean).sort().pop();
-  const padraoMes=t=>{const u=ultMes(t)||ultimo;if(!u)return `${ano}-01`;const d=new Date(+u.slice(0,4),+u.slice(5,7),1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`};
-  const opMeses=t=>{const pm=padraoMes(t),y=pm.slice(0,4);return Array.from({length:12},(_,i)=>`${y}-${String(i+1).padStart(2,"0")}`).map(m=>`<option value="${m}" ${m===pm?"selected":""}>${mc(m)}${tem(t,m)?" ✓ já enviado":""}</option>`).join("")};
+  // mês sugerido: o seguinte ao último mês já processado no portal · a lista é do ano em acompanhamento
+  // (um arquivo com nome de mês errado não empurra mais a lista para o ano seguinte)
+  const prox=m=>{const d=new Date(+m.slice(0,4),+m.slice(5,7),1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`};
+  const padraoMes=t=>ultimo?prox(ultimo):`${ano}-01`;
+  const opMeses=t=>{const pm=padraoMes(t),y0=(ultimo||pm).slice(0,4),L2=[];for(let m=`${y0}-01`;m<=`${y0}-12`||m<=pm;m=prox(m))L2.push(m);
+    return L2.map(m=>`<option value="${m}" ${m===pm?"selected":""}>${mc(m)}${tem(t,m)?" ✓ já enviado":""}</option>`).join("")};
   const card=t=>{const n=L.filter(c=>c.tipo===t.k),ms=n.map(c=>classificarCarga(c.nome,0).mes).filter(Boolean).sort(),ult=n.map(c=>c.atualizado).sort().pop();
     return `<div class="cgc" id="cgc_${t.k}"><div class="cgc-h"><span class="cgc-ic">${t.ic}</span><div><b>Subir ${t.n}</b><small>${t.d}</small></div></div>
       ${t.mensal?`<div class="fld"><label>Mês</label><select id="cm_${t.k}" onchange="nomePrev('${t.k}')">${opMeses(t.k)}</select></div>`:""}
@@ -1148,7 +1152,7 @@ async function abaProcessamento(){
     <div id="cgProg"></div>
     <details style="margin-top:12px"><summary>Enviar vários arquivos de uma vez (já com o nome padrão)</summary>
     <label class="drop" id="dropCg" style="margin-top:10px"><input type="file" accept=".xlsx" multiple hidden onchange="enviarCargas(this.files);this.value=''">⬆ Arraste aqui várias planilhas ou <b>clique para escolher</b>
-      <small>o portal reconhece cada uma pelo nome (ex.: FATOS_RED_SET26.xlsx, Setembro26.xlsx, TOM.xlsx, Outubro-26.xlsx do SOVI) · até 50 MB cada, exceto o SOVI bruto</small></label></details>
+      <small>RED e ICE podem ir com o nome que vierem (o portal lê o tipo e o mês de dentro); as demais são reconhecidas pelo nome (ex.: Setembro26.xlsx, TOM.xlsx, Outubro-26.xlsx do SOVI) · até 50 MB cada, exceto o SOVI bruto</small></label></details>
     <h4 style="margin:16px 0 8px">O que já está no portal</h4>${grade}
     <p class="note">O SOVI bruto sobe em partes (pode levar alguns minutos) e, depois de resumido na nuvem, é apagado: fica só o SOVI resumido (menos de 1 MB por mês). Reenviar um arquivo com o mesmo nome substitui o anterior.</p>
     ${lista?`<details><summary>Ver os ${L.length} arquivos</summary><div class="tbl" style="max-height:360px"><table><thead><tr><th class="l">Arquivo</th><th>Tamanho</th><th>Enviado em</th><th></th></tr></thead><tbody>${lista}</tbody></table></div></details>`:""}</div>
@@ -1169,11 +1173,14 @@ async function abaProcessamento(){
 }
 function nomePrev(k){const t=TIPOS_CARGA.find(x=>x.k===k);$("#cn_"+k).textContent=nomePadrao(k,t.mensal?$("#cm_"+k).value:null,t.quais?$("#cq_"+k).value:null)}
 async function subirTipo(k,f){
-  if(!f)return;const t=TIPOS_CARGA.find(x=>x.k===k),mes=t.mensal?$("#cm_"+k).value:null,nome=nomePadrao(k,mes,t.quais?$("#cq_"+k).value:null),st=$("#cs_"+k);
+  if(!f)return;const t=TIPOS_CARGA.find(x=>x.k===k);let mes=t.mensal?$("#cm_"+k).value:null,nome=nomePadrao(k,mes,t.quais?$("#cq_"+k).value:null),st=$("#cs_"+k);
   const falha=m=>{st.innerHTML=`<span class="bad">✕ ${esc(m)}</span>`;toast(m,1)};
   if(!/\.xlsx$/i.test(f.name))return falha("Envie em .xlsx (no Excel: Salvar como → Pasta de Trabalho do Excel).");
   if(k==="SOVI"&&(f.size>50*1024*1024||(await abasDoXlsx(f)||[]).includes("RED360")))return subirSoviBruto(f,mes,st);
   if(f.size>50*1024*1024)return falha("Arquivo acima de 50 MB.");
+  if(k==="RED"||k==="ICE"){st.innerHTML=`<span class="muted">Conferindo ${esc(f.name)}…</span>`;const d=await detectarRedIce(f);
+    if(d&&d.tipo!==k)return falha(`Esse arquivo é ${d.tipo==="ICE"?"ICE Latam":"RED"} (coluna classificacao), não ${t.n}. Use o quadro de ${d.tipo==="ICE"?"ICE Latam":"RED"}.`);
+    if(d&&d.mes&&d.mes!==mes){mes=d.mes;nome=nomePadrao(k,mes);toast(`As datas da planilha são de ${mc(mes)}: vai salvo como ${nome}.`)}}
   const abas=await abasDoXlsx(f);
   if(abas){
     if(t.aba&&!abas.includes(t.aba))return falha(`Não encontrei a aba “${t.aba}” nesse arquivo. Confira se é a planilha de ${t.n}.`)}
@@ -1182,10 +1189,39 @@ async function subirTipo(k,f){
   try{await B.enviarCarga(k,new File([f],nome,{type:f.type||"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));toast(`${t.n}${mes?" de "+mc(mes):""} enviado como ${nome}.`);await abaProcessamento();
     const s2=$("#cs_"+k);if(s2)s2.insertAdjacentHTML("afterbegin",`<div class="good">✓ ${esc(f.name)} → ${esc(nome)}</div>`)}catch(e){falha(e.message)}
 }
+
+// RED/ICE sem precisar renomear: lê o começo da planilha (cabeçalho em qualquer linha), descobre se é RED ou ICE pela coluna
+// classificacao (RED_2026 / ICE_LATAM_2026) e o mês pelas datas de data_pesquisa · o arquivo é guardado com o nome padrão
+async function lerTrecho(f,max){const st=f.internalStream("string");let t="";await new Promise((ok,er)=>{st.on("data",d=>{t+=d;if(t.length>max){st.pause();ok()}}).on("end",ok).on("error",er).resume()});return t}
+async function detectarRedIce(arq){
+  try{const z=await JSZip.loadAsync(arq),wb=await z.file("xl/workbook.xml")?.async("string");if(!wb)return null;
+    const rl=await z.file("xl/_rels/workbook.xml.rels")?.async("string")||"",rid=(wb.match(/<sheet [^>]*r:id="([^"]+)"/)||[])[1],
+      alvo=((rl.match(new RegExp(`Id="${rid}"[^>]*Target="([^"]+)"`))||rl.match(new RegExp(`Target="([^"]+)"[^>]*Id="${rid}"`))||[])[1]||"worksheets/sheet1.xml").replace(/^\/?(xl\/)?/,"");
+    const sh=z.file("xl/"+alvo)||z.file("xl/worksheets/sheet1.xml");if(!sh)return null;
+    const txt=await lerTrecho(sh,900000),ssf=z.file("xl/sharedStrings.xml"),ss=ssf?await lerTrecho(ssf,3000000):"";
+    const S=[...ss.matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m=>[...m[1].matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map(x=>x[1]).join(""));
+    const rows=[...txt.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].slice(0,600).map(r=>Object.fromEntries([...r[1].matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)].map(c=>{const v=(c[3]||"").match(/<v>([^<]*)<\/v>/),is=(c[3]||"").match(/<t[^>]*>([^<]*)<\/t>/);return[c[1],/t="s"/.test(c[2])?(S[+(v&&v[1])]??""):(v?v[1]:is?is[1]:"")]})));
+    const hi=rows.findIndex(r=>{const v=Object.values(r).map(x=>String(x).trim().toLowerCase());return v.includes("pontos_possiveis")&&v.includes("data_pesquisa")});if(hi<0)return null;
+    const H=rows[hi],col=k=>Object.keys(H).find(c=>String(H[c]).trim().toLowerCase()===k),cC=col("classificacao"),cK=col("kpi"),cD=col("data_pesquisa");
+    const dados=rows.slice(hi+1),cls=dados.map(r=>String(r[cC]||r[cK]||"").toUpperCase()).find(v=>/ICE|RED/.test(v))||"";
+    const tipo=/ICE/.test(cls)?"ICE":/RED/.test(cls)?"RED":null;
+    const cont={};for(const r of dados){const t=String(r[cD]||"").trim();let m=null;
+      if(/^\d{1,2}\/\d{1,2}\/\d{4}/.test(t)){const[d,mm,a]=t.slice(0,10).split("/");m=`${a}-${mm.padStart(2,"0")}`}
+      else if(/^\d{4}-\d{2}/.test(t))m=t.slice(0,7);
+      else if(/^\d{5}(\.\d+)?$/.test(t)){const d=new Date(Date.UTC(1899,11,30)+(+t)*864e5);m=d.toISOString().slice(0,7)}
+      if(m)cont[m]=(cont[m]||0)+1}
+    const mes=Object.entries(cont).sort((a,b)=>b[1]-a[1])[0]?.[0]||null;
+    return tipo?{tipo,mes}:null}catch(e){console.warn("detectarRedIce",e);return null}}
 async function enviarCargas(fs){
   const L=[...fs];if(!L.length)return;const P=$("#cgProg");
   const it=L.map(f=>({f,c:classificarCarga(f.name,f.size)}));
-  const linha=(x,st)=>`<div class="cg ${st}"><b>${esc(x.f.name)}</b><span>${x.c.erro?esc(x.c.erro):`${x.c.tipo==="SOVI_BRUTO"?"SOVI bruto (sobe em partes)":TIPOS_CARGA.find(t=>t.k===x.c.tipo).n}${x.c.mes?" · "+mc(x.c.mes):x.c.tipo==="RED"||x.c.tipo==="ICE"?" · mês lido de dentro da planilha (sem o ano no nome)":""}`}</span><i>${{esp:"aguardando",env:"enviando…",ok:"✓ enviado",erro:"✕ não enviado"}[st]}</i></div>`;
+  P.innerHTML=`<div class="cglist"><div class="cg esp"><b>Conferindo ${L.length} planilha(s)…</b><span>lendo o começo de cada arquivo</span><i></i></div></div>`;
+  for(const x of it){const c=x.c;   // RED/ICE com qualquer nome: o conteúdo decide o tipo e o mês, e o arquivo vai com o nome padrão
+    if(x.f.size>50*1024*1024||!/\.xlsx$/i.test(x.f.name)||!(c.erro&&/não reconhecido/.test(c.erro)||["RED","ICE","RP"].includes(c.tipo)))continue;
+    const d=await detectarRedIce(x.f);if(!d)continue;
+    if(!d.mes){x.c={erro:`${d.tipo}: não achei a data da pesquisa (coluna data_pesquisa) para saber o mês.`};continue}
+    const nome=nomePadrao(d.tipo,d.mes);x.c={tipo:d.tipo,mes:d.mes,nome};if(nome!==x.f.name)x.f=Object.assign(new File([x.f],nome,{type:x.f.type}),{orig:x.f.name})}
+  const linha=(x,st)=>`<div class="cg ${st}"><b>${esc(x.f.orig||x.f.name)}${x.f.orig?` <small class="muted">→ salvo como ${esc(x.f.name)}</small>`:""}</b><span>${x.c.erro?esc(x.c.erro):`${x.c.tipo==="SOVI_BRUTO"?"SOVI bruto (sobe em partes)":TIPOS_CARGA.find(t=>t.k===x.c.tipo).n}${x.c.mes?" · "+mc(x.c.mes):x.c.tipo==="RED"||x.c.tipo==="ICE"?" · mês lido de dentro da planilha (sem o ano no nome)":""}`}</span><i>${{esp:"aguardando",env:"enviando…",ok:"✓ enviado",erro:"✕ não enviado"}[st]}</i></div>`;
   const st=it.map(x=>x.c.erro?"erro":"esp");const des=()=>P.innerHTML=`<div class="cglist">${it.map((x,i)=>linha(x,st[i])).join("")}</div>`;des();
   let ok=0;for(let i=0;i<it.length;i++){if(st[i]==="erro")continue;st[i]="env";des();try{if(it[i].c.tipo==="SOVI_BRUTO")await B.enviarSoviBruto(it[i].f,nomePadrao("SOVI_BRUTO",it[i].c.mes),(a,b)=>{if(a<b){st[i]="env";des();P.querySelectorAll(".cg i")[i].textContent=`enviando parte ${a+1} de ${b}…`}});else await B.enviarCarga(it[i].c.tipo,it[i].f);st[i]="ok";ok++}catch(e){st[i]="erro";it[i].c={erro:e.message}}des()}
   toast(`${ok} de ${it.length} planilha(s) enviada(s).`,ok<it.length);
