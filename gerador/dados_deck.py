@@ -53,8 +53,10 @@ def mes_da_data(s):
     """data_pesquisa vem como data (2026-09-01 00:00:00) ou texto brasileiro (20/10/2026): sempre dia/mês/ano"""
     t = s.astype(str).str.strip()
     br = t.str.match(r"^\d{1,2}/\d{1,2}/\d{4}")
-    d = pd.to_datetime(t.where(~br), errors="coerce")
+    se = t.str.match(r"^\d{5}(\.\d+)?$")                      # data como número de série do Excel (ex.: 46329)
+    d = pd.to_datetime(t.where(~br & ~se), errors="coerce")
     d = d.where(~br, pd.to_datetime(t.where(br).str[:10], format="%d/%m/%Y", errors="coerce"))
+    d = d.where(~se, pd.to_datetime("1899-12-30") + pd.to_timedelta(pd.to_numeric(t.where(se), errors="coerce"), unit="D"))
     return d.dt.strftime("%Y-%m")
 
 
@@ -67,8 +69,15 @@ def load(path):
         try: os.utime(cp)          # marca como usado (a nuvem descarta o que não é usado há mais de 1 dia)
         except OSError: pass
     else:
-        x = pd.read_excel(path, dtype=str)
-        x = x[[c for c in COLS if c in x.columns]]
+        # o cabeçalho pode não estar na linha 1 (exportações com título/linhas em branco em cima): procura a linha com kpi/pontos_possiveis
+        topo = pd.read_excel(path, dtype=str, header=None, nrows=30)
+        h = next((i for i, r in topo.iterrows() if {"pontos_possiveis", "data_pesquisa"} <= {str(v).strip().lower() for v in r.values}), 0)
+        x = pd.read_excel(path, dtype=str, header=h)
+        x.columns = [str(c).strip().lower() for c in x.columns]
+        falta = [c for c in ("pontos_possiveis", "pontos_realizados", "data_pesquisa", "gerencia_vendas", "classificacao") if c not in x.columns]
+        if falta:
+            raise SystemExit(f"{os.path.basename(path)}: não encontrei as colunas {', '.join(falta)} (confira se é a planilha certa)")
+        x = x[[c for c in COLS if c in x.columns]].dropna(how="all")
         x.to_pickle(cp)
     x["pp"], x["pr"] = num(x.pontos_possiveis), num(x.pontos_realizados)
     x["seg"] = x.canal_fds.str.replace(" - ICE LATAM", "", regex=False).str.strip()
