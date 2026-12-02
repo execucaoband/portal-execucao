@@ -130,18 +130,29 @@ def listar(prefixo):
     return {x["name"]: (x.get("metadata") or {}).get("size") for x in L if x.get("name") and x.get("id")}
 
 
+def _quando(x):
+    """data do envio no portal (updated_at do Storage) em segundos · usada para 'vale o arquivo enviado por último'"""
+    from datetime import datetime
+    v = x.get("updated_at") or x.get("created_at")
+    try: return datetime.fromisoformat(v.replace("Z", "+00:00")).timestamp() if v else None
+    except ValueError: return None
+
+
 def baixar_bases():
     """espelha em dados/bases as planilhas enviadas pela aba Cargas (BASES/<tipo>/) · o que foi excluído no portal sai daqui também"""
     n = 0
     for t in TIPOS_BASE:
-        nuvem = listar(f"BASES/{t}")
+        L = [x for x in (req("POST", f"/storage/v1/object/list/{BUCKET}", {"prefix": f"BASES/{t}", "limit": 1000}) or []) if x.get("name") and x.get("id")]
+        nuvem = {x["name"]: (x.get("metadata") or {}).get("size") for x in L}
+        quando = {x["name"]: _quando(x) for x in L}
         pasta = os.path.join(BASES_DIR, t); os.makedirs(pasta, exist_ok=True)
         for nome, tam in nuvem.items():
             local = os.path.join(pasta, nome)
-            if os.path.exists(local) and (tam is None or os.path.getsize(local) == tam):
-                continue
-            open(local, "wb").write(req("GET", f"/storage/v1/object/{BUCKET}/BASES/{t}/" + urllib.parse.quote(nome)))
-            print(f"  planilha do portal → {t}/{nome}"); n += 1
+            q = quando.get(nome)
+            if not (os.path.exists(local) and (tam is None or os.path.getsize(local) == tam) and (q is None or abs(os.path.getmtime(local) - q) < 2 or os.path.getmtime(local) > q)):
+                open(local, "wb").write(req("GET", f"/storage/v1/object/{BUCKET}/BASES/{t}/" + urllib.parse.quote(nome)))
+                print(f"  planilha do portal → {t}/{nome}"); n += 1
+                if q: os.utime(local, (q, q))     # data do arquivo = data do envio no portal
         for nome in os.listdir(pasta):
             if nome not in nuvem and nome.lower().endswith(".xlsx"):
                 os.remove(os.path.join(pasta, nome)); print(f"  removida (excluída no portal) → {t}/{nome}")
