@@ -168,6 +168,7 @@ input.txt{border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:1
 @keyframes pzWipeL{from{clip-path:inset(0 100% 0 0)}}@keyframes pzWipeR{from{clip-path:inset(0 0 0 100%)}}@keyframes pzWipeT{from{clip-path:inset(0 0 100% 0)}}@keyframes pzWipeB{from{clip-path:inset(100% 0 0 0)}}
 @keyframes pzPushL{from{translate:100% 0}}@keyframes pzPushR{from{translate:-100% 0}}@keyframes pzPushU{from{translate:0 100%}}@keyframes pzPushD{from{translate:0 -100%}}
 @keyframes pzTrZoom{from{opacity:0;scale:.6}}
+@keyframes pzRise{from{opacity:0;translate:0 8cqw}}@keyframes pzRiseOut{to{opacity:0;translate:0 -8cqw}}@keyframes pzDrop{from{opacity:0;translate:0 -8cqw}}@keyframes pzDropOut{to{opacity:0;translate:0 8cqw}}
 .xg{display:grid;place-items:center;background:#f4f4f4;border:1px dashed #bbb;color:#777;font-size:1.1cqw}
 
 /* cargas */
@@ -1438,21 +1439,43 @@ function desenharShow(carregando){
 
 /* ---------- efeitos do PowerPoint no modo Apresentar: animações a cada clique e transição entre slides ---------- */
 function efeitoCss(f,saida){
-  const d={1:"T",2:"R",4:"B",8:"L"}[f.sub]||(f.id===2?"B":"B");
-  let k=f.cl==="emph"?"pzPulse":f.id===1?"pzApp":f.id===2||f.id===26?"pzFly"+d:[3,12,16,22].includes(f.id)?"pzWipe"+({T:"T",B:"B",L:"L",R:"R"}[d]):[21,23,31,53].includes(f.id)?"pzZoom":"pzFade";
-  if(saida)k=k.startsWith("pzFly")?k+"Out":k==="pzZoom"?"pzZoomOut":"pzFadeOut";
+  const d={1:"T",2:"R",4:"B",8:"L"}[f.sub]||"B",id=f.id;
+  let k=f.cl==="emph"?"pzPulse":id===1?"pzApp":[2,7,26].includes(id)?"pzFly"+d:[3,12,16,18,22].includes(id)?"pzWipe"+d
+    :[15,17,19,21,23,31,53].includes(id)?"pzZoom":[29,30,37,42].includes(id)?"pzRise":id===47?"pzDrop":"pzFade";
+  if(saida)k=k.startsWith("pzFly")?k+"Out":["pzZoom","pzRise","pzDrop"].includes(k)?k+"Out":"pzFadeOut";
   return `${k} ${k==="pzApp"?1:f.dur}ms ease-out ${f.dl}ms both`}
+// alvo do efeito: a forma inteira ou só os parágrafos animados (texto "por parágrafo")
+const chaveAnim=f=>f.sid+(f.pi!=null?":"+f.pi:"");
+function alvosAnim(sl,f){const b=[...sl.querySelectorAll(`[data-sid="${f.sid}"]`)];if(f.pi==null)return b;
+  const out=[];for(const e of b){const ps=e.querySelectorAll(":scope > .xt > p");for(let k=f.pi;k<=(f.pe??f.pi);k++)if(ps[k])out.push(ps[k])}return out.length?out:b}
+// trajetória (path do PowerPoint em frações do slide) → pontos finais de cada trecho
+function pontosAnim(d){const t=String(d||"").match(/[MLCZE]|-?\d*\.?\d+(?:E[-+]?\d+)?/gi)||[],out=[];let cmd="",buf=[];
+  for(const x of t){if(/^[a-z]$/i.test(x)){cmd=x.toUpperCase();buf=[];continue}buf.push(+x);const n=cmd==="C"?6:2;if(buf.length===n){out.push([buf[n-2],buf[n-1]]);buf=[]}}return out}
+function deslAnim(sl,f){const p=pontosAnim(f.path),ar=+sl.style.getPropertyValue("--ar")||16/9;if(p.length<2)return null;
+  return p.map(([x,y])=>[(x-p[0][0])*100,(y-p[0][1])*100/ar])}          // em cqw (largura do slide)
+const txAnim=(x,y)=>`${x.toFixed(3)}cqw ${y.toFixed(3)}cqw`;
 function prepAnim(sl,sd,passo){
-  const P=(sd&&sd.anim)||[],vis={};
-  for(const p of P)for(const f of p.ef)if(!(f.sid in vis))vis[f.sid]=f.cl!=="entr";
-  P.slice(0,passo).forEach(p=>p.ef.forEach(f=>{if(f.cl==="entr")vis[f.sid]=true;else if(f.cl==="exit")vis[f.sid]=false}));
-  for(const id in vis)sl.querySelectorAll(`[data-sid="${id}"]`).forEach(e=>{e.style.animation="";e.style.visibility=vis[id]?"":"hidden"})}
+  const P=(sd&&sd.anim)||[],vis={},mov={},ef={};
+  for(const p of P)for(const f of p.ef){const k=chaveAnim(f);ef[k]=f;if(!(k in vis))vis[k]=f.cl!=="entr"}
+  P.slice(0,passo).forEach(p=>p.ef.forEach(f=>{const k=chaveAnim(f);if(f.cl==="entr")vis[k]=true;else if(f.cl==="exit")vis[k]=false;
+    else if(f.cl==="path"){const q=deslAnim(sl,f);if(q){const u=q[q.length-1],a=mov[k]||[0,0];mov[k]=[a[0]+u[0],a[1]+u[1]]}}}));
+  for(const k in ef)alvosAnim(sl,ef[k]).forEach(e=>{if(e.getAnimations)e.getAnimations().forEach(a=>a.cancel());e.style.animation="";e.dataset.pzT="";
+    e.style.visibility=vis[k]?"":"hidden";e.style.translate=mov[k]?txAnim(...mov[k]):""})}
+function enfaseAnim(e,f){if(!e.animate)return false;const o={duration:f.dur,delay:f.dl,easing:"ease-in-out",fill:"forwards"};
+  if(f.id===8){e.animate([{rotate:"0deg"},{rotate:(f.rot??360)+"deg"}],o);return true}                     // girar
+  if(f.id===6){const s=f.sc||[1.5,1.5];e.animate([{scale:"1 1"},{scale:`${s[0]} ${s[1]}`}],o);return true}  // aumentar/encolher
+  if(f.id===9){e.animate([{opacity:1},{opacity:.5}],o);return true}                                          // transparência
+  return false}
 function rodarPasso(sl,p){let fim=0;
-  for(const f of p.ef){fim=Math.max(fim,f.dl+f.dur);sl.querySelectorAll(`[data-sid="${f.sid}"]`).forEach(e=>{
+  for(const f of p.ef){fim=Math.max(fim,f.dl+f.dur);for(const e of alvosAnim(sl,f)){
+    if(f.cl==="path"){const q=deslAnim(sl,f);if(!q||!e.animate)continue;const m=(e.style.translate||"").match(/-?[\d.]+/g),x0=m?+m[0]:0,y0=m?+(m[1]||0):0;
+      const kf=q.map(([x,y])=>({translate:txAnim(x0+x,y0+y)})),a=e.animate(kf,{duration:f.dur,delay:f.dl,easing:"ease-in-out",fill:"forwards"});
+      a.onfinish=()=>{e.style.translate=kf[kf.length-1].translate;a.cancel()};continue}
+    if(f.cl==="emph"&&enfaseAnim(e,f))continue;
     e.style.animation="none";void e.offsetWidth;
     if(f.cl==="entr"){e.style.visibility="";e.style.animation=efeitoCss(f)}
-    else if(f.cl==="exit"){e.style.animation=efeitoCss(f,true).replace(" both"," forwards");setTimeout(()=>{e.style.visibility="hidden"},f.dl+f.dur)}
-    else if(f.cl==="emph")e.style.animation=efeitoCss(f)})}
+    else if(f.cl==="exit"){const t=String(Math.random());e.dataset.pzT=t;e.style.animation=efeitoCss(f,true).replace(" both"," forwards");setTimeout(()=>{if(e.dataset.pzT===t)e.style.visibility="hidden"},f.dl+f.dur)}
+    else if(f.cl==="emph")e.style.animation=efeitoCss(f)}}
   return fim}
 function rodarTransicao(sl,t){if(!t||!t.tipo)return;
   const dir=(t.dir||"").toLowerCase(),m={fade:"pzFade",dissolve:"pzFade",zoom:"pzTrZoom",newsflash:"pzTrZoom",
@@ -1660,7 +1683,8 @@ async function lerPptx(blob){
       for(const c of efs){const sp=c.getElementsByTagName("p:spTgt")[0];if(!sp)continue;
         let dl=0;for(let e=c;e&&e!==par;e=e.parentNode)if(e.nodeName==="p:cTn"&&e!==filho(par,"p:cTn")){const cd=filho(filho(e,"p:stCondLst"),"p:cond"),d=cd&&+cd.getAttribute("delay");if(d>0)dl+=d}
         const durs=[...c.getElementsByTagName("p:cTn")].map(x=>+x.getAttribute("dur")).filter(x=>x>0);
-        out.push({sid:sp.getAttribute("spid"),cl:c.getAttribute("presetClass"),id:+c.getAttribute("presetID")||0,sub:+c.getAttribute("presetSubtype")||0,nt:c.getAttribute("nodeType"),dl:Math.min(dl,20000),dur:Math.min(Math.max(0,...durs)||500,5000)})}
+        const tx=sp.getElementsByTagName("p:pRg")[0],mo=c.getElementsByTagName("p:animMotion")[0],ro=c.getElementsByTagName("p:animRot")[0],sc=c.getElementsByTagName("p:animScale")[0],by=sc&&filho(sc,"p:by");
+        out.push({sid:sp.getAttribute("spid"),cl:c.getAttribute("presetClass"),id:+c.getAttribute("presetID")||0,sub:+c.getAttribute("presetSubtype")||0,nt:c.getAttribute("nodeType"),dl:Math.min(dl,20000),dur:Math.min(Math.max(0,...durs)||500,5000),pi:tx?+tx.getAttribute("st"):null,pe:tx?+tx.getAttribute("end"):null,path:mo?mo.getAttribute("path"):null,rot:ro&&ro.getAttribute("by")!=null?+ro.getAttribute("by")/60000:null,sc:by?[+by.getAttribute("x")/100000,+by.getAttribute("y")/100000]:null})}
       if(out.length)passos.push({auto:out[0].nt!=="clickEffect",ef:out})}
     return passos}
   function transicao(doc){
