@@ -1702,7 +1702,7 @@ async function lerPptx(blob){
   async function render(slideP){
     const cam=await partes(slideP),eu=cam[cam.length-1],sr=await rels(slideP);
     const arv=neto(eu.x.documentElement,"p:cSld","p:spTree"),pics=[...arv.children].filter(c=>c.nodeName==="p:pic"),outros=[...arv.children].filter(c=>!["p:nvGrpSpPr","p:grpSpPr","p:pic"].includes(c.nodeName));
-    if(pics.length===1&&!outros.length&&!pics[0].getElementsByTagName("a:videoFile").length&&!LN(pics[0],"media").length){const b=neto(pics[0],"p:blipFill","a:blip");if(b){const u=await url(sr[b.getAttribute("r:embed")]?.alvo||"");return `<img src="${u}" alt="">`}}
+    if(pics.length===1&&!outros.length&&!pics[0].getElementsByTagName("a:videoFile").length&&!LN(pics[0],"media").length){const b=neto(pics[0],"p:blipFill","a:blip");if(b){const u=await url(sr[b.getAttribute("r:embed")]?.alvo||"");return `<img${sid(pics[0])} src="${u}" alt="">`}}
     // fundo
     let bg="#fff";for(const c of cam){const f=neto(c.x.documentElement,"p:cSld","p:bg","p:bgPr");if(f){const cc=cor(filho(f,"a:solidFill"));if(cc)bg=cc}}
     let h=`<div class="xp" style="background:${bg}">`;
