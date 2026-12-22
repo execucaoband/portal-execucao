@@ -358,8 +358,11 @@ for g in ger.itertuples():
         pa, pb = pil(mi[-1]), (pil(mi[-2]) if len(mi) > 1 else {})
         D["pilar"] = {"mes": mi[-1], "itens": sorted([{"kpi": k, "nota": v, "var": (v - pb[k]) if k in pb else None} for k, v in pa.items()], key=lambda z: -z["nota"])}
     for c in cpi[cpi.GERENCIA.str.strip() == gc].sort_values("mes").itertuples():
+        if pd.isna(c.REAL_CPI) or pd.isna(c.META_CPI):
+            continue                     # linha sem CPI real ou meta: fica fora (célula vazia na planilha)
+        _n = lambda v: None if pd.isna(v) else int(v)   # célula vazia → sem valor ("–" no slide)
         D["cpi"].append({"mes": c.mes, "lbl": lbl(c.mes), "meta": c.META_CPI * 100, "real": c.REAL_CPI * 100,
-                         "vdz": int(c.REAL_VDZ), "inst": int(c.REAL_INSTALÇAO), "perdida": int(c.QTD_EQP_PERD)})
+                         "vdz": _n(c.REAL_VDZ), "inst": _n(c.REAL_INSTALÇAO), "perdida": _n(c.QTD_EQP_PERD)})
     for t in tom[tom.GERENCIA.str.strip() == gc].sort_values("dt").itertuples():
         if pd.isna(t.dt):
             continue

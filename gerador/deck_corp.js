@@ -341,7 +341,7 @@ soviSlide(novo("SOVI pilares foco"), D.sovi || [], "GERÊNCIA " + GC);   // insi
     { min: 50, max: 101, gap: 30, catFs: 11, fmt: v => fmt(v) + "%" });
   const meses = Cp.map(r => cap(r.lbl).slice(0, 3));
   const lin = (nome, f, cor) => [{ text: nome, options: { bold: true, align: "left" } }, ...Cp.map(r => ({ text: f(r), options: { align: "center", ...(cor ? { color: cor(r), bold: true } : {}) } }))];
-  tabela(s, ["GERÊNCIA " + GC, ...meses], [lin("Venda zero", r => String(r.vdz)), lin("Inst. GDM", r => String(r.inst)), lin("GDM perdida", r => String(r.perdida))],
+  tabela(s, ["GERÊNCIA " + GC, ...meses], [lin("Venda zero", r => r.vdz == null ? "–" : String(r.vdz)), lin("Inst. GDM", r => r.inst == null ? "–" : String(r.inst)), lin("GDM perdida", r => r.perdida == null ? "–" : String(r.perdida))],
     { x: X0, y: Y_MID + G, w: CW, colW: ajusta([2.0], CW, meses.length), fs: 12, rowH: 0.4 });
 }
 

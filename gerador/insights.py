@@ -219,7 +219,8 @@ def blocos_gerencia(escopo, m, a):
             vz = (c1["vdz"], c0["vdz"]); ins = (c1["inst"], c0["inst"]); pe = (c1["perdida"], c0["perdida"])
         d = rm_ - ra_
         F = [f"CPI {mov(d)} {f2(abs(d))} p.p. ({f2(ra_)}% → {f2(rm_)}%), {'acima' if rm_ >= mm else 'abaixo'} da meta de {f2(mm)}% ({pp_(rm_ - mm)})."]
-        F.append(f"Venda zero {vz[1]:.0f} → {vz[0]:.0f} · instalação de GDM {ins[1]:.0f} → {ins[0]:.0f} · GDM perdida {pe[1]:.0f} → {pe[0]:.0f}.")
+        n0 = lambda v: "–" if v is None or v != v else f"{v:.0f}"   # vazio (None/NaN) vira "–"
+        F.append(f"Venda zero {n0(vz[1])} → {n0(vz[0])} · instalação de GDM {n0(ins[1])} → {n0(ins[0])} · GDM perdida {n0(pe[1])} → {n0(pe[0])}.")
         tab = {}
         if escopo == "EMPRESA":
             dd = sorted([{"nome": g, "ant": round(c0["real"], 2), "atual": round(c1["real"], 2), "delta": round(c1["real"] - c0["real"], 2), "meta": round(c1["meta"], 2)} for g, c1, c0 in cm], key=lambda r: r["delta"])
