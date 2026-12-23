@@ -215,7 +215,7 @@ soviSlide(novo("SOVI pilares foco"), MS.filter(m => E(m).sovi_SSD != null).map(m
   L.push([{ text: `Total acumulado ${mA.slice(0, 4)}`, options: { colspan: 5 } }, c(somaE.toLocaleString("pt-BR")), c(Math.round(somaMed).toLocaleString("pt-BR")), c("")]);
   tabela(s, ["Mês", "ICE Latam", `ICE ≥ ${PONTOS.ICE_MIN}`, "CPI ≥ meta", "TOM (todas as GCs)", "Total empresa", "Média por gerência", "GCs com 10 mil ou mais"], L,
     { x: X0, y: Y_STRIP, w: CW, colW: [1.4, 1.2, 1.75, 1.75, 1.95, 1.4, 1.45, CW - 10.9], fs: 11.5, rowH: 0.43 });
-  s.addText("Pontuação: ICE Latam ≥ 85 = 5 mil · CPI real ≥ meta = 3 mil · TOM executado = 2 mil · ICE ≥ compromisso = +1 mil por gerência (a partir de julho)",
+  s.addText(`Pontuação: ICE Latam ≥ ${PONTOS.ICE_MIN} = 5 mil · CPI real ≥ meta = 3 mil · TOM executado = 2 mil · ICE ≥ compromisso = +1 mil por gerência (a partir de julho)`,
     { x: X0, y: 6.7, w: CW, h: 0.24, fontFace: F, fontSize: 9.5, color: C.muted, margin: 0 });
 }
 
