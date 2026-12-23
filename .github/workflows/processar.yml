@@ -55,6 +55,7 @@ jobs:
     outputs:
       rodar: ${{ steps.v.outputs.rodar }}
       aviso: ${{ steps.v.outputs.aviso }}
+      lembrete: ${{ steps.v.outputs.lembrete }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -81,6 +82,8 @@ jobs:
           if python supabase/publicar_supabase.py precisa; then echo "rodar=1" >> "$GITHUB_OUTPUT"; else echo "rodar=0" >> "$GITHUB_OUTPUT"; fi
           # gerente cadastrado que ainda não recebeu o aviso do mês atual? (não reprocessa nada, só envia o e-mail)
           if python supabase/publicar_supabase.py precisa-aviso; then echo "aviso=1" >> "$GITHUB_OUTPUT"; else echo "aviso=0" >> "$GITHUB_OUTPUT"; fi
+          # véspera do fim do prazo: algum gerente ainda não enviou a apresentação?
+          if python supabase/publicar_supabase.py precisa-lembrete; then echo "lembrete=1" >> "$GITHUB_OUTPUT"; else echo "lembrete=0" >> "$GITHUB_OUTPUT"; fi
           # mantém só a última versão de cada gerência no mês (libera espaço para vídeos)
           python supabase/publicar_supabase.py limpar-versoes || echo "::warning::não consegui limpar as versões antigas"
 
@@ -195,6 +198,24 @@ jobs:
         run: |
           export SUPABASE_URL=$(grep -oE 'https://[a-z0-9]+\.supabase\.co' config.js | head -1)
           python supabase/publicar_supabase.py avisar
+
+  lembrar:
+    # só e-mail: 24 h antes do fim do prazo, para quem ainda não enviou a apresentação final
+    needs: verificar
+    if: needs.verificar.outputs.lembrete == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      PORTAL_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Lembra os gerentes que ainda não enviaram
+        run: |
+          export SUPABASE_URL=$(grep -oE 'https://[a-z0-9]+\.supabase\.co' config.js | head -1)
+          python supabase/publicar_supabase.py lembrar
 
   teste-email:
     needs: verificar
