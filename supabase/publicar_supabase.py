@@ -10,6 +10,8 @@
     montar-sovi-bruto   → junta as partes do SOVI bruto enviadas pelo portal (BASES/SOVI_BRUTO) em dados/bases/SOVI_BRUTO
     limpar-sovi-bruto   → apaga do Supabase as partes do SOVI bruto que já viraram SOVI resumido
     avisar              → e-mail aos gerentes quando um mês novo é publicado (Outlook pelo Microsoft Graph, ou SMTP)
+    lembrar             → e-mail 24 h antes do fim do prazo, só para quem ainda não enviou a apresentação final
+    precisa-lembrete    → sai com código 0 se há lembrete a enviar agora (1 se não há)
 
 Variáveis de ambiente (só na máquina de processamento – NUNCA no HTML):
     SUPABASE_URL           ex.: https://xxxx.supabase.co
@@ -504,6 +506,91 @@ def avisar():
     print(f"Aviso de {ref}: {len(ok)} e-mail(s) enviado(s)" + (f", {len(falhas)} falha(s): {falhas}" if falhas else "."))
     return len(ok)
 
+
+# ---------------------------------------------------------------- lembrete na véspera do fim do prazo
+def _quando(v):
+    import datetime as dt
+    try: d = dt.datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+    except ValueError: return None
+    return d if d.tzinfo else d.replace(tzinfo=dt.timezone(dt.timedelta(hours=-3)))      # sem fuso = horário de Brasília
+
+
+def _lembrete(agora=None):
+    """Quem lembrar agora: (ref, fecha, [(nome, e-mail, [gerências sem envio])], estado) ou None.
+    Janela: últimas 24 h do prazo (se o prazo inteiro for curto, só a segunda metade dele)."""
+    import datetime as dt
+    if not _remetente() or cfg("lembrete_email_ativo", True) is False: return None
+    P = cfg("prazo_envio") or {}
+    abre, fecha = _quando(P.get("abre")), _quando(P.get("fecha"))
+    if not abre or not fecha or fecha <= abre: return None
+    agora = agora or dt.datetime.now(dt.timezone.utc)
+    if not max(fecha - dt.timedelta(hours=24), abre + (fecha - abre) / 2) <= agora < fecha: return None
+    meta = req("GET", "/rest/v1/portal_meta?select=payload&id=eq.1") or []
+    if not meta: return None
+    PL = meta[0]["payload"]; ref = (PL.get("decks") or {}).get("ref") or PL["meses"][-1]
+    # um lembrete por prazo: se a data de fechamento mudar, conta como prazo novo
+    E = cfg("lembrete_email_enviados") or {}
+    if E.get("ref") != ref or E.get("fecha") != P["fecha"]: E = {"ref": ref, "fecha": P["fecha"], "emails": [], "tentativas": {}}
+    enviou = {e["gc"] for e in req("GET", f"/rest/v1/envios?select=gc&ref=eq.{ref}") or []}
+    baixa = {(p.get("email") or "").lower() for p in req("GET", "/rest/v1/perfis?select=email&ativo=eq.true&pode_baixar=eq.true") or []}   # sem essa permissão não consegue enviar
+    dest = []
+    for nome, email, gcs in _destinatarios():
+        falta, k = [g for g in gcs if g not in enviou], email.lower()
+        if falta and k in baixa and k not in E["emails"] and E["tentativas"].get(k, 0) < 3: dest.append((nome, email, falta))
+    return ref, P["fecha"], dest, E
+
+
+def _corpo_lembrete(nome, gcs, ref, link, prazo):
+    import html
+    rot = f"{MESES[int(ref[5:7])].capitalize()}/{ref[2:4]}"; prim = nome.split()[0].title() if nome else ""
+    lista = ", ".join(gcs)
+    h = f"""<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:auto;color:#1f2937;font-size:15px;line-height:1.5">
+<div style="background:#c8102e;color:#fff;padding:18px 22px;border-radius:10px 10px 0 0;font-size:18px;font-weight:600">Portal Execução</div>
+<div style="border:1px solid #e5e7eb;border-top:0;padding:22px;border-radius:0 0 10px 10px">
+<p style="margin:0 0 14px">Olá, {html.escape(prim)}!</p>
+<p style="margin:0 0 14px">O prazo para enviar a apresentação de {rot} termina em <b>{html.escape(prazo)}</b>, e ainda não recebemos a versão final de: <b>{html.escape(lista)}</b>.</p>
+<p style="margin:0 0 14px">Complete o <b>Plano de Ação</b> e envie o arquivo em <b>Minha apresentação</b>. Sem o envio até esse horário, a reunião usa a versão base, sem o seu plano.</p>
+<p style="margin:22px 0"><a href="{link}" style="background:#c8102e;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">Enviar pelo Portal Execução</a></p>
+<p style="margin:0 0 14px">Se precisar de ajuda para enviar, é só me chamar.</p>
+<p style="margin:0">Obrigado,<br><b>Welder Silva</b><br><span style="color:#6b7280">Execução de Mercado</span></p></div></div>"""
+    txt = (f"Olá, {prim}!\n\nO prazo para enviar a apresentação de {rot} termina em {prazo}, e ainda não recebemos a versão final de: {lista}.\n\n"
+           "Complete o Plano de Ação e envie o arquivo em Minha apresentação. Sem o envio até esse horário, a reunião usa a versão base, sem o seu plano.\n\n"
+           f"Enviar pelo Portal Execução: {link}\n\nSe precisar de ajuda para enviar, é só me chamar.\n\nObrigado,\nWelder Silva\nExecução de Mercado\n")
+    return f"Lembrete: envie a apresentação de {rot} até {prazo}", txt, h
+
+
+def precisa_lembrete():
+    L = _lembrete()
+    if L: print(f"lembrete de {L[0]}: {len(L[2])} gerente(s) sem envio a lembrar")
+    return bool(L and L[2])
+
+
+def lembrar():
+    L = _lembrete()
+    if not L or not L[2]: print("Nenhum lembrete a enviar agora."); return 0
+    ref, fecha, dest, E = L
+    link = os.environ.get("PORTAL_URL", "").strip() or "https://execucaoband.github.io/portal-execucao/"
+    falhas = []
+    def gravar():
+        upsert("config", [{"chave": "lembrete_email_enviados", "valor": E},
+                          {"chave": "lembrete_email_log", "valor": {"ref": ref, "quando": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "enviados": E["emails"], "falhas": falhas[:20]}}], "chave")
+    conta = lambda k: E["tentativas"].__setitem__(k, E["tentativas"].get(k, 0) + 1)     # no máximo 3 tentativas por gerente
+    try: env = _remetente()()
+    except Exception as e:
+        for _, email, _g in dest: conta(email.lower())
+        falhas.append(f"o servidor de e-mail recusou o acesso: {e}"); gravar()
+        raise SystemExit(f"O servidor de e-mail recusou o acesso ({e}). Confira os segredos no GitHub.")
+    n = 0
+    for nome, email, gcs in dest:
+        assunto, txt, h = _corpo_lembrete(nome, gcs, ref, link, _dt_br(fecha))
+        try: env.enviar(email, assunto, txt, h); E["emails"].append(email.lower()); n += 1
+        except Exception as e: conta(email.lower()); falhas.append(f"{email}: {e}")
+        gravar()                                                     # grava a cada envio: se cair no meio, ninguém recebe duas vezes
+    env.fechar()
+    print(f"Lembrete de {ref}: {n} e-mail(s) enviado(s)" + (f", {len(falhas)} falha(s): {falhas}" if falhas else "."))
+    return n
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "baixar-config": baixar_config()
@@ -518,5 +605,7 @@ if __name__ == "__main__":
     elif cmd == "limpar-versoes": limpar_versoes()
     elif cmd == "avisar": avisar()
     elif cmd == "precisa-aviso": sys.exit(0 if precisa_aviso() else 1)
+    elif cmd == "lembrar": lembrar()
+    elif cmd == "precisa-lembrete": sys.exit(0 if precisa_lembrete() else 1)
     elif cmd == "testar-email": testar_email()
     else: print(__doc__)
