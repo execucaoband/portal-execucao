@@ -134,6 +134,37 @@ input.txt{border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:1
 .cfgp{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.cfgp .fld{margin:0}.cfgp input,.cfgp select{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff}
 .reab{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.reab b{display:block;margin-bottom:8px;font-size:13px}.reab .chip{margin-top:8px}
 .ord{display:flex;align-items:center;gap:6px;justify-content:center}.ord .btn{padding:2px 7px}
+/* login: esqueci minha senha */
+.esq{display:block;margin:14px auto 0;border:0;background:none;color:var(--red2);text-decoration:underline;cursor:pointer;padding:8px}.esq:disabled{color:var(--muted);text-decoration:none;cursor:default}
+.lgok{background:var(--goodbg);color:#14532D;border-radius:8px;padding:10px 12px;margin-top:8px;font-size:13px}
+/* celular e tablet: menu recolhido (☰) */
+#modo:empty{display:none}.gfx{overflow-x:auto}
+#mnBtn,#mnFundo{display:none}
+@media(max-width:900px){
+  #app{grid-template-columns:minmax(0,1fr)}
+  aside{position:fixed;left:0;top:0;bottom:0;height:auto;width:264px;max-width:84vw;z-index:40;overflow-y:auto;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s}
+  aside a{padding:13px 12px;font-size:15px}
+  #app.mn aside{transform:none;visibility:visible}
+  #app.mn #mnFundo{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:39}
+  #mnBtn{display:inline-grid;place-items:center;width:42px;height:42px;padding:0;font-size:20px;flex:none}
+  header.top{padding:10px 14px;gap:8px;flex-wrap:nowrap}
+  header.top h1{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  header.top .logo,header.top .user{display:none}
+  header.top .btn{padding:9px 11px;font-size:13px;flex:none}
+  .page{padding:14px 14px 40px}
+  .bar select,.fld input,.fld select,.cfgp input,.cfgp select,input.txt,.dlbox select{font-size:16px}
+}
+@media(max-width:600px){
+  .grid4{gap:10px}.kpi{padding:12px;min-width:0}.kpi .v{font-size:22px;overflow-wrap:anywhere}
+  .gfx svg{min-width:620px}
+  .panel{padding:14px 12px}.passo{padding:14px 12px}
+  .tbl td.l:first-child,.tbl th.l:first-child{position:sticky;left:0;z-index:1}.tbl td.l:first-child{background:#fff}.tbl tfoot td.l:first-child{background:var(--ink)}
+  .pod{grid-template-columns:1fr}.pod .p1{order:-1}
+  .prazo{flex-wrap:wrap}.prazo .pz-t{min-width:200px}.prazo .pz-n{text-align:left}
+  .dlbox,.dlbox .btn,.dest .btn{width:100%}.dlbox .btn,.dest .btn{justify-content:center;white-space:normal}
+  .winner .tag{margin-left:0}
+  .toast{left:14px;right:14px;max-width:none}
+}
 /* modo apresentação (palco) */
 #show{position:fixed;inset:0;z-index:60;background:#000;color:#eee;overflow:hidden;user-select:none}
 #show:not(.ativo){cursor:none}
@@ -212,6 +243,8 @@ details summary{cursor:pointer;color:var(--red2);font-weight:600;margin-top:8px}
     <div class="erro" id="lgErro"></div>
     <p id="lgDemo" class="hide" style="font-size:12px;color:#7F7F7F;margin:0 0 12px">Validação do portal: escolha a visão e entre (sem senha). Com o Supabase ativado, o login passa a ser por e-mail e senha.</p>
     <button class="btn pri" style="width:100%;justify-content:center">Entrar</button>
+    <button type="button" id="lgEsq" class="esq hide" onclick="esqueciSenha()">Esqueci minha senha</button>
+    <div id="lgOk" class="lgok hide" role="status"></div>
   </form></div>
 </section>
 
@@ -228,7 +261,8 @@ details summary{cursor:pointer;color:var(--red2);font-weight:600;margin-top:8px}
 </section>
 
 <section id="app" class="hide">
-  <aside>
+  <div id="mnFundo" onclick="menu(false)"></div>
+  <aside id="mnLat">
     <div class="brand" style="display:flex;align-items:center;gap:10px"><img class="icexec" alt="" style="width:42px;height:42px;background:#fff;border-radius:10px;padding:3px"><span>Portal Execução<small>Execução de Mercado</small></span></div>
     <a data-p="resumo">▦ Resumo</a>
     <a data-p="apresentacoes">⬇ Apresentações</a>
@@ -242,6 +276,7 @@ details summary{cursor:pointer;color:var(--red2);font-weight:600;margin-top:8px}
   </aside>
   <main>
     <header class="top">
+      <button class="btn" id="mnBtn" onclick="menu()" aria-label="Abrir o menu" aria-controls="mnLat" aria-expanded="false">☰</button>
       <h1 id="ttl"></h1><span id="modo" class="pill w" style="font-size:11px"></span><select id="mes" class="btn" aria-label="Mês"></select><span class="sp"></span>
       <img class="logo" alt="" style="height:26px">
       <div class="user"><div class="av" id="av"></div><div><b id="un"></b><small id="ur"></small></div></div>
@@ -474,6 +509,12 @@ const BS = {
     if (b.perfil === "usuario" && b.gcs.length) { const v = await SB.from("usuario_gc").insert(b.gcs.map(gc => ({ usuario_id: id, gc }))); if (v.error) throw new Erro(v.error.message); }
     if (b.perfil === "usuario" && b.ativo) { for (const g of b.gcs) await SB.from("gerencias").update({ nome_gerente: b.nome, ...(b.genero ? { genero: b.genero } : {}) }).eq("gc", g); await this.setCfg("pendente", true); }
     this.registrar("editou usuário", `${b.login} · ${b.perfil} · ${b.gcs.join(", ")} · ver=${b.pode_ver} baixar=${b.pode_baixar} ativo=${b.ativo}`);
+  },
+  async esqueciSenha(email) {   // tela de login: não revela se o e-mail existe
+    const { error } = await SB.auth.resetPasswordForEmail(email, { redirectTo: location.href.split(/[?#]/)[0] });
+    if (!error) return;
+    if (error.status === 429 || /rate_limit/.test(error.code || "")) throw new Erro("Muitos pedidos de senha agora. Espere alguns minutos e tente de novo.");
+    throw new Erro("Não foi possível enviar o e-mail agora. Fale com o administrador do portal.");
   },
   async redefinirSenha(email) {
     const { error } = await SB.auth.resetPasswordForEmail(email, { redirectTo: location.href.split("#")[0] });
@@ -730,16 +771,21 @@ function ligarBotoes(){
   $$("#login input,#login select").forEach(i=>i.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();entrar(e)}}));
   $$("#trocar input").forEach(i=>i.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();trocarSenha(e)}}));
 }
+// link de "redefinir senha" do e-mail: o endereço chega com type=recovery (lido antes de o Supabase limpar a barra)
+let RECUP=/[#&?]type=recovery(&|$)/.test(location.hash+location.search),PRONTO=false;
+const LINK_VENCIDO=/[#&?]error(_code|_description)?=/.test(location.hash+location.search);
 async function boot(){
   ligarBotoes();
   if(!B){mostrar("login");$("#lgErro").textContent="Portal sem conexão configurada: preencha SUPABASE_URL e SUPABASE_ANON_KEY no arquivo config.js (ao lado do index.html).";$("#login button").disabled=true;return}
   $("#lgLabel").textContent=B.modo==="supabase"?"E-mail":"Usuário";
   $("#lgLogin").type=B.modo==="supabase"?"email":"text";
-  $("#lgDemo").classList.toggle("hide",B.modo!=="demo");
+  $("#lgDemo").classList.toggle("hide",B.modo!=="demo");$("#lgEsq").classList.toggle("hide",B.modo!=="supabase");
   if(B.modo==="demo"){$("#login .sub").textContent="Escolha com qual visão entrar";$("#lgCampos").classList.add("hide");$("#lgVisao").classList.remove("hide");listarVisoes()}
-  if(B.modo==="supabase"&&SB)SB.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY")telaTrocar(true,true)});
+  if(B.modo==="supabase"&&SB)SB.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY"){RECUP=true;if(PRONTO&&U)telaTrocar(true,true)}});
   try{U=await B.usuarioAtual()}catch(e){$("#lgErro").textContent=e.message}
-  if(!U)return mostrar("login");
+  PRONTO=true;
+  if(!U){if((RECUP||LINK_VENCIDO)&&!$("#lgErro").textContent)$("#lgErro").textContent="Este link de redefinir senha venceu ou já foi usado. Peça um novo em “Esqueci minha senha”.";RECUP=false;return mostrar("login")}
+  if(RECUP)return telaTrocar(true,true);   // antes de abrir o portal: o gerente precisa criar a senha nova
   if(U.trocar_senha)return telaTrocar(true);
   await carregar();
 }
@@ -749,17 +795,25 @@ async function entrar(ev){if(ev)ev.preventDefault();$("#lgErro").textContent="";
   if(B.modo==="demo"){try{U=await B.entrarComo($("#lgSel").value);await carregar()}catch(e){$("#lgErro").textContent=e.message}return}
   try{U=await B.entrar($("#lgLogin").value,$("#lgSenha").value);$("#lgSenha").value="";if(U.trocar_senha)return telaTrocar(true);await carregar()}
   catch(e){$("#lgErro").textContent=e.message}}
-let RECUP=false;
 function telaTrocar(obrig,recup){RECUP=!!recup;mostrar("trocar");$("#tsErro").textContent="";$("#tsAtualBox").classList.toggle("hide",RECUP);
-  $("#trocar .sub").textContent=obrig?"Primeiro acesso: troque a senha inicial (mínimo de 8 caracteres)":"Mínimo de 8 caracteres"}
+  $("#trocar .art p").textContent=RECUP?"Crie uma senha nova para voltar a entrar no portal.":"Por segurança, troque a senha inicial antes de continuar.";
+  $("#trocar .sub").textContent=RECUP?"Escolha a senha nova (mínimo de 8 caracteres)":obrig?"Primeiro acesso: troque a senha inicial (mínimo de 8 caracteres)":"Mínimo de 8 caracteres"}
 async function trocarSenha(ev){if(ev)ev.preventDefault();
   if($("#tsNova").value.length<8)return $("#tsErro").textContent="A nova senha precisa ter pelo menos 8 caracteres.";
   if($("#tsNova").value!==$("#tsNova2").value)return $("#tsErro").textContent="As senhas não conferem.";
   try{
-    if(RECUP){const{error}=await SB.auth.updateUser({password:$("#tsNova").value});if(error)throw new Erro(error.message);await SB.rpc("senha_trocada");U=await B.usuarioAtual()}
+    if(RECUP){const{error}=await SB.auth.updateUser({password:$("#tsNova").value});if(error)throw new Erro(error.message);await SB.rpc("senha_trocada");U=await B.usuarioAtual();B.registrar("redefiniu a senha pelo link do e-mail");RECUP=false}
     else await B.trocarSenha($("#tsAtual").value,$("#tsNova").value);
     U.trocar_senha=false;$$("#trocar input").forEach(i=>i.value="");toast("Senha alterada.");await carregar()}
   catch(e){$("#tsErro").textContent=e.message}}
+async function esqueciSenha(){
+  const e=$("#lgLogin").value.trim(),er=$("#lgErro"),ok=$("#lgOk"),bt=$("#lgEsq");er.textContent="";ok.classList.add("hide");
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){er.textContent="Digite o seu e-mail acima e clique de novo em “Esqueci minha senha”.";$("#lgLogin").focus();return}
+  bt.disabled=true;bt.textContent="Enviando…";let espera=60;
+  try{await B.esqueciSenha(e);ok.textContent=`Se ${e} estiver cadastrado, o link para criar a senha nova chega em alguns minutos. Olhe também o lixo eletrônico.`;ok.classList.remove("hide")}
+  catch(x){er.textContent=x.message;espera=5}
+  const t=setInterval(()=>{if(espera--<=0){clearInterval(t);bt.disabled=false;bt.textContent="Esqueci minha senha"}else bt.textContent=`Pedir de novo em ${espera+1} s`},1000);bt.textContent="Aguarde…";
+}
 async function sair(){try{await B.sair()}catch(_){}U=null;D=null;mostrar("login");if(B.modo==="demo")listarVisoes()}
 const ADM=()=>U&&U.perfil==="admin";
 
@@ -804,7 +858,9 @@ function avisoAtualizado(m,mesNovo){
 }
 $("#mes").onchange=e=>{MESSEL=e.target.value;ir(P)};
 $$("aside a[data-p]").forEach(a=>a.onclick=()=>{if(a.dataset.p==="resumo")FOCO=null;ir(a.dataset.p)});
-function ir(p){P=p;if(p!=="apresentacoes")ASEL=null;$$("aside a[data-p]").forEach(a=>a.classList.toggle("on",a.dataset.p===p));
+function menu(v){const a=$("#app"),on=v===undefined?!a.classList.contains("mn"):v;a.classList.toggle("mn",on);$("#mnBtn").setAttribute("aria-expanded",on)}
+document.addEventListener("keydown",e=>{if(e.key==="Escape")menu(false)});
+function ir(p){P=p;menu(false);if(p!=="apresentacoes")ASEL=null;$$("aside a[data-p]").forEach(a=>a.classList.toggle("on",a.dataset.p===p));
   $("#ttl").textContent={resumo:"Resumo",apresentacoes:"Apresentações",minha:"Minha apresentação",reuniao:"Reunião",insights:"Insights",ranking:"Ranking de gerentes",painel:"Painel Gerencial"}[p];
   $("#mes").classList.add("hide");
   if(p!=="painel"&&D&&D.erro){$("#page").innerHTML=`<div class="panel"><b>${esc(D.erro)}</b>${U.pode_baixar&&!ADM()&&D.apresentacoes?`<div style="margin-top:12px"><button class="btn pri" onclick="ir('apresentacoes')">⬇ Minhas apresentações</button></div>`:""}</div>`;return}
@@ -892,7 +948,7 @@ function barras(cats,series,o={}){
       if(lw>26)g+=`<rect x="${x+(bw-2-lw)/2}" y="${yy+5}" width="${lw}" height="20" rx="4" fill="#fff"/><text x="${x+(bw-2)/2}" y="${yy+19}" text-anchor="middle" font-size="${lw<56?10:12}" font-weight="700">${o.fmt?o.fmt(v):f(v)}</text>`});
     g+=`<text x="${x0+cw/2}" y="${H-bot+20}" text-anchor="middle" font-size="12" font-weight="700">${esc(c)}</text>`});
   if(o.ref!=null){const yy=y(o.ref);g+=`<line x1="10" x2="${W-10}" y1="${yy}" y2="${yy}" stroke="#1F1F1F" stroke-dasharray="6 5" stroke-width="1.5"/><text x="${W-12}" y="${yy-6}" text-anchor="end" font-size="12" font-weight="700">${esc(o.refLbl||"")}</text>`}
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">${g}</svg>`;
+  return `<div class="gfx"><svg viewBox="0 0 ${W} ${H}" width="100%" role="img">${g}</svg></div>`;
 }
 function spark(vals,cor="#D7141E"){const ok=vals.filter(x=>x!=null);if(ok.length<2)return"";
   const mn=Math.min(...ok),mx=Math.max(...ok),W=220,H=30,n=vals.length,X=i=>4+(W-8)*i/(n-1),Y=x=>H-4-(H-8)*((x-mn)/((mx-mn)||1));
@@ -917,7 +973,7 @@ function resumo(){
   if(ADM()&&D.empresa){const E=D.empresa[m]||{},Ea=a?D.empresa[a]||{}:{},MS=D.meses.filter(x=>x<=m),ser=k=>MS.map(x=>D.empresa[x]?.[k]??null);
     const med=gs.reduce((s,g)=>s+ptsGC(g,m).total,0)/gs.length,meda=a?gs.reduce((s,g)=>s+ptsGC(g,a).total,0)/gs.length:null;
     h+=`<div class="grid4">
-      ${kpi("ICE Latam",f(E.ICE),delta(E.ICE,Ea.ICE),E.ICE>=PT().ICE_MIN?"good":"bad",ser("ICE"),"Nota ponderada por segmento · corte de pontuação 85")}
+      ${kpi("ICE Latam",f(E.ICE),delta(E.ICE,Ea.ICE),E.ICE>=PT().ICE_MIN?"good":"bad",ser("ICE"),"Nota ponderada por segmento · corte de pontuação "+PT().ICE_MIN)}
       ${kpi("RED",f(E.RED),delta(E.RED,Ea.RED),"",ser("RED"))}
       ${kpi("Repositor RED / ICE",`${f(E.RED_rep,1)} / ${f(E.ICE_rep,1)}`,delta(E.RED_rep,Ea.RED_rep)+" RED","",ser("RED_rep"))}
       ${kpi("CPI",E.cpi_real!=null?f(E.cpi_real)+"%":"–",E.cpi_meta!=null?`meta ${f(E.cpi_meta)}% · ${delta(E.cpi_real,Ea.cpi_real)}`:"",E.cpi_real>=E.cpi_meta?"good":"bad",ser("cpi_real"))}
@@ -952,12 +1008,12 @@ function resumo(){
   // evolução e comparativo visual
   const MS=D.meses.filter(x=>x<=m);
   if(ADM()&&D.empresa){h+=`<div class="grid2"><div class="panel"><div class="panel-h"><h3>Evolução da empresa · RED vs ICE</h3><div class="leg"><span><i style="background:#FF0000"></i>RED</span><span><i style="background:#808080"></i>ICE</span></div></div>
-    ${barras(MS.map(x=>ml(x).slice(0,3)),[{n:"RED",v:MS.map(x=>D.empresa[x]?.RED??null),cor:"#FF0000"},{n:"ICE",v:MS.map(x=>D.empresa[x]?.ICE??null),cor:"#808080"}],{max:105,h:300,W:620,ref:PT().ICE_MIN,refLbl:"corte 85"})}</div>`}
+    ${barras(MS.map(x=>ml(x).slice(0,3)),[{n:"RED",v:MS.map(x=>D.empresa[x]?.RED??null),cor:"#FF0000"},{n:"ICE",v:MS.map(x=>D.empresa[x]?.ICE??null),cor:"#808080"}],{max:105,h:300,W:620,ref:PT().ICE_MIN,refLbl:"corte "+PT().ICE_MIN})}</div>`}
   else{const g=CARD||gs[0];h+=`<div class="grid2"><div class="panel"><div class="panel-h"><h3>Evolução · ${g}</h3><div class="leg"><span><i style="background:#FF0000"></i>RED</span><span><i style="background:#808080"></i>ICE</span></div></div>
-    ${barras(MS.map(x=>ml(x).slice(0,3)),[{n:"RED",v:MS.map(x=>linha(g,x).RED??null),cor:"#FF0000"},{n:"ICE",v:MS.map(x=>linha(g,x).ICE??null),cor:"#808080"}],{max:105,h:300,W:620,ref:PT().ICE_MIN,refLbl:"corte 85"})}</div>`}
+    ${barras(MS.map(x=>ml(x).slice(0,3)),[{n:"RED",v:MS.map(x=>linha(g,x).RED??null),cor:"#FF0000"},{n:"ICE",v:MS.map(x=>linha(g,x).ICE??null),cor:"#808080"}],{max:105,h:300,W:620,ref:PT().ICE_MIN,refLbl:"corte "+PT().ICE_MIN})}</div>`}
   const IK=ORD.k==="TOM"?"ICE":ORD.k,ind=IND.find(x=>x[0]===IK)||IND[0],ord=gs.map(g=>({g,v:ind[2](g,m),a:a?ind[2](g,a):null})).filter(x=>x.v!=null).sort((x,y)=>y.v-x.v);
   h+=`<div class="panel"><div class="panel-h"><h3>${ind[1]} por gerência</h3><div class="leg"><span><i style="background:#D7141E"></i>${ml(m)}</span>${a?`<span><i style="background:#BFBFBF"></i>${ml(a)}</span>`:""}</div></div>
-    ${barras(ord.map(x=>x.g.replace("GC. ","")),[{n:ml(m),v:ord.map(x=>x.v),cor:"#D7141E"},...(a?[{n:ml(a),v:ord.map(x=>x.a),cor:"#BFBFBF"}]:[])],{h:300,W:620,fmt:v=>IK==="PTS"?N(v/1000)+"k":f(v,1),min:IK==="CPI"||IK==="COMP"?Math.min(0,...ord.flatMap(x=>[x.v,x.a??0])):0,max:IK==="ICE"||IK==="RED"?105:undefined,ref:IK==="ICE"?PT().ICE_MIN:undefined,refLbl:"corte 85"})}
+    ${barras(ord.map(x=>x.g.replace("GC. ","")),[{n:ml(m),v:ord.map(x=>x.v),cor:"#D7141E"},...(a?[{n:ml(a),v:ord.map(x=>x.a),cor:"#BFBFBF"}]:[])],{h:300,W:620,fmt:v=>IK==="PTS"?N(v/1000)+"k":f(v,1),min:IK==="CPI"||IK==="COMP"?Math.min(0,...ord.flatMap(x=>[x.v,x.a??0])):0,max:IK==="ICE"||IK==="RED"?105:undefined,ref:IK==="ICE"?PT().ICE_MIN:undefined,refLbl:"corte "+PT().ICE_MIN})}
     <p class="note">O indicador do gráfico acompanha a coluna escolhida para ordenar a tabela.</p></div></div>`;
 
   $("#page").innerHTML=h;
@@ -978,7 +1034,7 @@ function detalheGC(gc){
     ${kpi("Supervisores",String(svs.length),svs.map(s=>s.nome||s.sv).join(", "))}
   </div>
   <div class="panel"><div class="panel-h"><h3>RED vs ICE Latam</h3><div class="leg"><span><i style="background:#FF0000"></i>RED</span><span><i style="background:#808080"></i>ICE</span></div></div>
-    ${barras(M.map(x=>ml(x.mes).slice(0,3)),[{n:"RED",v:M.map(x=>x.RED),cor:"#FF0000"},{n:"ICE",v:M.map(x=>x.ICE),cor:"#808080"}],{max:105,h:280,ref:PT().ICE_MIN,refLbl:"corte 85"})}</div>
+    ${barras(M.map(x=>ml(x.mes).slice(0,3)),[{n:"RED",v:M.map(x=>x.RED),cor:"#FF0000"},{n:"ICE",v:M.map(x=>x.ICE),cor:"#808080"}],{max:105,h:280,ref:PT().ICE_MIN,refLbl:"corte "+PT().ICE_MIN})}</div>
   <div class="panel"><div class="panel-h"><h3>Pontuação</h3></div><div class="tbl"><table><thead><tr><th class="l">Mês</th><th>ICE</th><th>CPI</th><th>TOM</th><th>Compromisso</th><th>Total</th></tr></thead>
     <tbody>${meses.map(x=>{const q=ptsGC(gc,x);return `<tr><td class="l"><b>${ml(x)}</b></td><td>${ok(q.iceOk)}</td><td>${ok(q.cpiOk)}</td><td>${ok(q.tomOk)}</td><td>${x<PT().INICIO_PLUS?'<span class="muted">–</span>':ok(q.plus)}</td><td><b>${N(q.total)}</b></td></tr>`}).join("")}</tbody>
     <tfoot><tr><td class="l">Total acumulado</td><td colspan="4"></td><td>${N(meses.reduce((s,x)=>s+ptsGC(gc,x).total,0))}</td></tr></tfoot></table></div></div>
@@ -1298,19 +1354,21 @@ async function subirSoviBruto(f,mes,st){
 }
 async function processarAgora(){try{await B.processarAgora();toast("Pedido enviado: a nuvem começa em instantes (cerca de 5 minutos no total).");abaProcessamento()}catch(e){toast(e.message,1)}}
 async function apagarCarga(t,n){if(!confirm(`Excluir ${n} do portal?`))return;try{await B.apagarCarga(t,n);toast("Arquivo excluído.");abaProcessamento()}catch(e){toast(e.message,1)}}
-async function abaConfig(){const [rk,E,ge,av,avl,avcc]=await Promise.all([B.getCfg("ranking_publico",true),B.auditoria(),B.getCfg("genero_empresa","M"),B.getCfg("aviso_email_ativo",true),B.getCfg("aviso_email_log",null),B.getCfg("aviso_email_cc",["welder.silva@rebic.com.br","vilmar.jose@rebic.com.br"])]);
+async function abaConfig(){const [rk,E,ge,av,avl,avcc,lb,lbl]=await Promise.all([B.getCfg("ranking_publico",true),B.auditoria(),B.getCfg("genero_empresa","M"),B.getCfg("aviso_email_ativo",true),B.getCfg("aviso_email_log",null),B.getCfg("aviso_email_cc",["welder.silva@rebic.com.br","vilmar.jose@rebic.com.br"]),B.getCfg("lembrete_email_ativo",true),B.getCfg("lembrete_email_log",null)]);
   $("#aba").innerHTML=`<div class="grid2" style="margin-top:0"><div class="panel" style="margin-top:0"><div class="panel-h"><h3>Configurações</h3></div>
     <div class="chk"><label><input type="checkbox" id="cfRank" ${rk?"checked":""}> Ranking visível para os gerentes (mostra só nome, gerências, ICE e pontos)</label></div>
     <div class="fld" style="margin-top:12px"><label>Encerramento do resumo executivo da empresa</label><select id="cfGen"><option value="M" ${ge!=="F"?"selected":""}>Obrigado</option><option value="F" ${ge==="F"?"selected":""}>Obrigada</option></select></div>
     <div class="chk" style="margin-top:12px"><label><input type="checkbox" id="cfAviso" ${av!==false?"checked":""}> Avisar os gerentes por e-mail quando a apresentação de um mês novo for publicada</label></div>
     <p class="note" style="margin:4px 0 0">Vai para cada usuário com gerência vinculada, uma vez por mês, com o link do portal e o prazo de envio. Quem for cadastrado depois recebe o aviso do mês atual em até 15 minutos. ${avl?`Último aviso: <b>${esc(mc(avl.ref))}</b> em ${new Date(avl.quando).toLocaleString("pt-BR")} · ${avl.enviados} e-mail(s)${avl.falhas&&avl.falhas.length?` · <span class="bad">${avl.falhas.length} falha(s): ${esc(avl.falhas[0])}</span>`:""}.`:"Nenhum aviso enviado ainda."} <a href="#" onclick="reenviarAviso();return false">Reenviar aviso do último mês</a></p>
     <div class="fld" style="margin-top:10px"><label>Cópia (CC) de cada aviso · separe por vírgula</label><input class="txt" id="cfCC" value="${esc((avcc||[]).join(", "))}" placeholder="nome@rebic.com.br, outro@rebic.com.br"></div>
+    <div class="chk" style="margin-top:12px"><label><input type="checkbox" id="cfLemb" ${lb!==false?"checked":""}> Lembrar por e-mail, na véspera do fim do prazo, quem ainda não enviou a apresentação</label></div>
+    <p class="note" style="margin:4px 0 0">Sai 24 horas antes do fechamento, uma vez por prazo, só para o gerente com gerência pendente (sem cópia). ${lbl?`Último lembrete: <b>${esc(mc(lbl.ref))}</b> em ${new Date(lbl.quando).toLocaleString("pt-BR")} · ${(lbl.enviados||[]).length} e-mail(s)${(lbl.enviados||[]).length?": "+esc(lbl.enviados.join(", ")):""}${lbl.falhas&&lbl.falhas.length?` · <span class="bad">${lbl.falhas.length} falha(s): ${esc(lbl.falhas[0])}</span>`:""}.`:"Nenhum lembrete enviado ainda."}</p>
     <button class="btn pri" style="margin-top:12px" onclick="salvarCfg()">✓ Salvar configurações</button>
     <p class="note">Conexão: ${B.modo==="supabase"?"Supabase ("+esc(CONFIG.SUPABASE_URL)+")":"modo demonstração (sem Supabase configurado)"}.</p></div>
   <div class="panel" style="margin-top:0"><div class="panel-h"><h3>Auditoria (últimos eventos)</h3></div><div class="tbl" style="max-height:420px"><table><thead><tr><th class="l">Quando</th><th class="l">Usuário</th><th class="l">Ação</th><th class="l">Detalhe</th></tr></thead><tbody>
     ${E.map(e=>`<tr><td class="l">${esc(e.quando)}</td><td class="l">${esc(e.usuario)}</td><td class="l">${esc(e.acao)}</td><td class="l" style="white-space:normal">${esc(e.detalhe)}</td></tr>`).join("")||'<tr><td colspan="4" class="muted">Sem eventos.</td></tr>'}</tbody></table></div></div></div>`}
 async function reenviarAviso(){if(!confirm("Reenviar o e-mail do último mês para todos os gerentes cadastrados?"))return;try{await B.setCfg("aviso_email_forcar",false);await B.setCfg("aviso_email_forcar",true);B.registrar("pediu reenvio do aviso por e-mail");toast("Pedido enviado: os e-mails saem na próxima rodada da nuvem (até 15 min).")}catch(e){toast(e.message,1)}}
-async function salvarCfg(){try{await B.setCfg("ranking_publico",$("#cfRank").checked);await B.setCfg("aviso_email_ativo",$("#cfAviso").checked);{const cc=$("#cfCC").value.split(/[,;\s]+/).map(x=>x.trim().toLowerCase()).filter(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));await B.setCfg("aviso_email_cc",cc)}await B.setCfg("genero_empresa",$("#cfGen").value);await B.setCfg("pendente",true);B.registrar("alterou configurações","ranking_publico="+$("#cfRank").checked);toast("Configurações salvas.");await carregar();ir("painel")}catch(e){toast(e.message,1)}}
+async function salvarCfg(){try{await B.setCfg("ranking_publico",$("#cfRank").checked);await B.setCfg("aviso_email_ativo",$("#cfAviso").checked);await B.setCfg("lembrete_email_ativo",$("#cfLemb").checked);{const cc=$("#cfCC").value.split(/[,;\s]+/).map(x=>x.trim().toLowerCase()).filter(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));await B.setCfg("aviso_email_cc",cc)}await B.setCfg("genero_empresa",$("#cfGen").value);await B.setCfg("pendente",true);B.registrar("alterou configurações","ranking_publico="+$("#cfRank").checked);toast("Configurações salvas.");await carregar();ir("painel")}catch(e){toast(e.message,1)}}
 /* ================= MINHA APRESENTAÇÃO (gerente) · REUNIÃO (diretoria) · MODO APRESENTAÇÃO ================= */
 let RE=null;                                   // dados da reunião carregados
 const dtBR=iso=>iso?new Date(iso).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).replace(",", " ·"):"–";
