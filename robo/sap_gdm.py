@@ -266,6 +266,18 @@ class Sap:
         except Exception: return ""
         return t if re.search(r"incorret|incorrect|invalid|nao (encontr|exist|reconhec)|couldn t find|doesn t exist|not found|bloquead|locked|expir|venc|errad|wrong|falh|failed|authenticat", t) else ""
 
+    MOTIVOS = {"53000": "a política exige um dispositivo em conformidade, gerenciado pela empresa", "53001": "a política exige um computador do domínio da empresa", "53002": "a política exige um aplicativo aprovado",
+               "53003": "uma política de acesso condicional barrou, por exemplo pelo local ou pelo tipo de dispositivo", "53004": "a Microsoft considerou a entrada arriscada", "53011": "o usuário está bloqueado por risco",
+               "530032": "uma política de segurança da empresa barrou", "530035": "os padrões de segurança da empresa barraram", "50105": "o usuário não está atribuído ao aplicativo do SAP", "50097": "é exigida a autenticação do dispositivo"}
+
+    def codigo_ms(self):
+        """código do motivo em "Mais detalhes" da tela de bloqueio da Microsoft (só o código sai no registro, nunca IP, conta ou identificadores)"""
+        if l := self.campo("#MoreDetails", "#moreDetails", "a[id*=details i]"):
+            try: l.click(timeout=4000); self.p.wait_for_timeout(1500)
+            except Exception: pass
+        m = re.search(r"(?:codigo (?:de |do )?erro|error code|aadsts) ?(\d{5,7})\b", self.texto()); c = m[1] if m else ""
+        return c, self.MOTIVOS.get(c, "a tela não deu um motivo que eu conheça")
+
     def senhas(self): return [1 for f in self.p.frames for l in f.locator("input[type=password]").all()[:6] if l.is_visible() and l.evaluate(self.REAL)]
 
     def entra(self):
@@ -280,7 +292,7 @@ class Sap:
             t = self.texto() if (enviou or usou) else ""; av = self.aviso()
             if enviou and not senha:
                 if re.search(r"nao pode acessar isso|nao e possivel acessar|nao atende aos criterios|can ?t (access|get to) (this|there)|cannot access|does not meet the criteria|acesso condicional|conditional access", t):
-                    raise Falha("A senha foi aceita, mas a empresa bloqueia a entrada a partir do computador do GitHub. A TI precisa liberar o acesso condicional para o usuário do robô.", True, "entrada")
+                    c, m = self.codigo_ms(); raise Falha(f"A senha foi aceita, mas a Microsoft bloqueou a entrada: {m} (código {c or 'não informado'}, às {datetime.datetime.now(FUSO):%H:%M:%S} de Brasília). A TI precisa liberar para o usuário do robô.", True, "entrada")
                 if self.campo("input[name=otc]", "input[autocomplete=one-time-code]") or re.search(r"codigo de verificacao|verification code|authenticator|aprov\w+ (a |uma )?(solicitacao|entrada)|approve sign|two factor|dois fatores|segundo fator|enter code|insira o codigo|verifique sua identidade|verify your identity|otp\b", t):
                     raise Falha("A senha foi aceita, mas o SAP pediu código ou aprovação no celular. O robô não passa por essa etapa: a TI precisa liberar um usuário sem ela.", True, "entrada")
                 if re.search(r"mais informacoes necessarias|more information required|proteger (a )?sua conta|keep your account secure", t):
