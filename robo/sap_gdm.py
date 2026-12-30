@@ -240,12 +240,15 @@ class Sap:
         return False
 
     # ---------- entrada ----------
-    def campo(self, *sels):
+    # a tela da Microsoft deixa campos escondidos (tamanho quase zero, transparentes) que o navegador considera visíveis
+    REAL = """e=>{const b=e.getBoundingClientRect();if(b.width<24||b.height<10||e.closest('[aria-hidden=true]'))return false;for(let x=e;x;x=x.parentElement){const c=getComputedStyle(x);if(+c.opacity<.1||c.visibility==='hidden')return false}return true}"""
+
+    def campo(self, *sels, icone=False):
         for f in self.p.frames:
             for s in sels:
                 try:
                     for l in f.locator(s).all()[:4]:
-                        if l.is_visible() and l.is_enabled(): return l
+                        if l.is_visible() and l.is_enabled() and (icone or l.evaluate(self.REAL)): return l
                 except Exception: pass
         return None
 
@@ -256,6 +259,15 @@ class Sap:
             except Exception: pass
         return nk(t)
 
+    def aviso(self):
+        """mensagem de erro da tela de entrada (só para decidir o motivo; não é impressa)"""
+        a = self.campo("#passwordError", "#usernameError", "#i0118Error", "#i0116Error", "#idTD_Error", "[role=alert]", ".has-error", "[class*=errorMessage i]", "[class*=MessageError i]", ".ids-message--error")
+        try: t = nk(a.inner_text()) if a else ""
+        except Exception: return ""
+        return t if re.search(r"incorret|incorrect|invalid|nao (encontr|exist|reconhec)|couldn t find|doesn t exist|not found|bloquead|locked|expir|venc|errad|wrong|falh|failed|authenticat", t) else ""
+
+    def senhas(self): return [1 for f in self.p.frames for l in f.locator("input[type=password]").all()[:6] if l.is_visible() and l.evaluate(self.REAL)]
+
     def entra(self):
         diz("abrindo o SAP")
         try: self.p.goto(BASE + APP + "#/files&/f/favorites", wait_until="domcontentloaded", timeout=90000)
@@ -265,27 +277,34 @@ class Sap:
             self.colhe()
             senha = self.campo("input[type=password]"); app = self.p.url.startswith(BASE + APP)
             if not senha and app and (self.logado or self.servico and time.time() - self.servico > 30): self.logado = True; diz("entrou"); return
-            t = self.texto() if (enviou or usou) else ""
-            if enviou and re.search(r"codigo de verificacao|verification code|authenticator|aprov\w+ (a )?(solicitacao|entrada)|approve sign|two factor|dois fatores|segundo fator|enter code|insira o codigo|otp\b", t) or self.campo("input[name=otc]", "input[autocomplete=one-time-code]"):
-                raise Falha("O SAP pediu código ou aprovação no celular. O robô não passa por essa etapa: a TI precisa liberar um usuário sem ela.", True, "entrada")
-            if enviou and re.search(r"mais informacoes necessarias|more information required|proteger (a )?sua conta|keep your account secure", t):
-                raise Falha("O SAP pediu para cadastrar uma verificação extra (celular). A TI precisa liberar o usuário do robô dessa etapa.", True, "entrada")
-            if enviou and re.search(r"(conta|usuario|account|user).{0,30}(bloquead|locked)", t): raise Falha("O usuário está bloqueado no SAP. Peça o desbloqueio à TI.", True, "entrada")
-            if enviou and re.search(r"(senha|password).{0,40}(expirou|expirada|expired)|(alter|troc|change|redefin)\w* .{0,20}(senha|password)", t) and self.campo("input[name*=new i]", "input[id*=new i]"):
-                raise Falha("A senha do SAP venceu. Troque no SAP e atualize o segredo SAP_SENHA.", True, "entrada")
+            t = self.texto() if (enviou or usou) else ""; av = self.aviso()
+            if enviou and not senha:
+                if re.search(r"nao pode acessar isso|nao e possivel acessar|nao atende aos criterios|can ?t (access|get to) (this|there)|cannot access|does not meet the criteria|acesso condicional|conditional access", t):
+                    raise Falha("A senha foi aceita, mas a empresa bloqueia a entrada a partir do computador do GitHub. A TI precisa liberar o acesso condicional para o usuário do robô.", True, "entrada")
+                if self.campo("input[name=otc]", "input[autocomplete=one-time-code]") or re.search(r"codigo de verificacao|verification code|authenticator|aprov\w+ (a |uma )?(solicitacao|entrada)|approve sign|two factor|dois fatores|segundo fator|enter code|insira o codigo|verifique sua identidade|verify your identity|otp\b", t):
+                    raise Falha("A senha foi aceita, mas o SAP pediu código ou aprovação no celular. O robô não passa por essa etapa: a TI precisa liberar um usuário sem ela.", True, "entrada")
+                if re.search(r"mais informacoes necessarias|more information required|proteger (a )?sua conta|keep your account secure", t):
+                    raise Falha("A senha foi aceita, mas o SAP pediu para cadastrar uma verificação extra (celular). A TI precisa liberar o usuário do robô dessa etapa.", True, "entrada")
+            if av:
+                if re.search(r"bloquead|locked", av): raise Falha("O usuário está bloqueado no SAP. Peça o desbloqueio à TI.", True, "entrada")
+                if re.search(r"expirou|expirada|expired|venc", av): raise Falha("A senha do SAP venceu. Troque no SAP e atualize o segredo SAP_SENHA.", True, "entrada")
+                if enviou: raise Falha("O SAP respondeu que o usuário ou a senha está incorreto. Confira os segredos SAP_NAME e SAP_SENHA.", True, "entrada")
+                if usou: raise Falha("O SAP não reconheceu o usuário. Confira o segredo SAP_NAME: normalmente é o e-mail completo.", True, "entrada")
+            if enviou and len(self.senhas()) > 1: raise Falha("O SAP está pedindo uma senha nova. Troque no SAP e atualize o segredo SAP_SENHA.", True, "entrada")
             if senha:
                 if enviou:                                   # a senha só é enviada UMA vez, para não bloquear o usuário
-                    if time.time() - visto > 20: raise Falha("O SAP recusou o usuário ou a senha. Confira os segredos SAP_NAME e SAP_SENHA.", True, "entrada")
+                    if time.time() - visto > 30: raise Falha("Enviei a senha, e a tela de entrada não avançou nem deu motivo. Confira os segredos SAP_NAME e SAP_SENHA.", True, "entrada")
                     self.p.wait_for_timeout(500); continue
+                self.p.wait_for_timeout(800)                 # a tela troca com animação: espera assentar
+                if not (senha := self.campo("input[type=password]")): continue
                 u = self.campo(*USU)
                 if u and not (u.input_value() or "").strip(): u.fill(USUARIO)
-                senha.fill(SENHA); self.manda(senha); enviou = 1; visto = time.time(); self.p.wait_for_timeout(2500); continue
-            if nao := self.campo("#idBtn_Back"): nao.click(); self.p.wait_for_timeout(1500); continue      # "Continuar conectado?" → não
+                senha.fill(SENHA); diz("tela da senha: enviando (uma única vez)"); self.manda(senha); enviou = 1; visto = time.time(); self.p.wait_for_timeout(2500); continue
+            nao = enviou and self.campo("#idBtn_Back")                                                    # "Continuar conectado?" → não
+            if nao and nk(nao.get_attribute("value") or nao.inner_text()) in ("nao", "no"): nao.click(); self.p.wait_for_timeout(1500); continue
             if not enviou and not usou and not app:
                 u = self.campo(*USU)
-                if u: u.fill(USUARIO); self.manda(u); usou = True; self.p.wait_for_timeout(2500); continue
-            if usou and not enviou and re.search(r"(nao (encontra|existe|reconhec)|couldn t find|doesn t exist|not found|incorrect)", t):
-                raise Falha("O SAP não reconheceu o usuário. Confira o segredo SAP_NAME.", True, "entrada")
+                if u: u.fill(USUARIO); diz("tela do usuário: preenchida"); self.manda(u); usou = True; self.p.wait_for_timeout(2500); continue
             self.p.wait_for_timeout(600)
         raise Falha("Não consegui passar da tela de entrada do SAP. Ela pode ter mudado.", passo="entrada")
 
@@ -321,7 +340,7 @@ class Sap:
             if not at or at[0] == n or n > at[1]: return bool(at and at[0] == n)
             r = r"^(next|pr[oó]xim\w*.*|avan[cç]ar.*)$" if n > at[0] else r"^(previous|anterior.*|voltar.*)$"
             s = "next" if n > at[0] else "previous"
-            b = self.campo(f'[aria-label="{s}" i]', f'[title="{s}" i]', f'[class*=agination] [class*={s} i]')
+            b = self.campo(f'[aria-label="{s}" i]', f'[title="{s}" i]', f'[class*=agination] [class*={s} i]', icone=True)
             if not b:
                 try: b = next((x for x in self.p.get_by_role("button", name=re.compile(r, re.I)).all() if x.is_visible()), None)
                 except Exception: b = None
@@ -350,7 +369,7 @@ class Sap:
         L = []
         for f in self.p.frames[:6]:
             try:
-                L += f.evaluate("""()=>{const v=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0},i=t=>{t=String(t||'');return t.includes('@')?'(…)':t.slice(0,40)},c=t=>{t=String(t||'').replace(/\\s+/g,' ').trim();return t.length>30||/[@\\d]{1}.*[@\\d]{3}/.test(t)?'(…)':t};
+                L += f.evaluate("""()=>{const v=e=>{const r=e.getBoundingClientRect();return r.width>23&&r.height>9},i=t=>{t=String(t||'');return t.includes('@')?'(…)':t.slice(0,40)},c=t=>{t=String(t||'').replace(/\\s+/g,' ').trim();return t.length>30||/[@\\d]{1}.*[@\\d]{3}/.test(t)?'(…)':t};
                   return [...document.querySelectorAll('input,button,[role=button],a')].filter(v).slice(0,40)
                     .map(e=>e.tagName.toLowerCase()+' '+c(e.type)+' id='+i(e.id)+' nome='+i(e.getAttribute('name'))+' texto='+c(e.tagName==='INPUT'?(/submit|button/.test(e.type)?e.value:e.placeholder):(e.getAttribute('aria-label')||e.textContent)))}""")
             except Exception: pass
